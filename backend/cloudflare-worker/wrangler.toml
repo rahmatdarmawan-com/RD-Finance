@@ -1,0 +1,23 @@
+name = "rd-finance-ai-gateway"
+main = "src/index.ts"
+compatibility_date = "2025-01-15"
+
+# Configure secrets via `wrangler secret put` (NEVER hardcode secrets here):
+#   wrangler secret put GEMINI_API_KEY
+#   wrangler secret put GATEWAY_SIGNING_SECRET
+
+[vars]
+# Default model configurable without redeploying Android APK
+GEMINI_PRIMARY_MODEL = "gemini-2.5-flash"
+GEMINI_FALLBACK_MODEL = "gemini-2.5-flash-lite"
+MAX_REQUEST_BYTES = "6291456"
+MAX_RPM_PER_INSTALL = "12"
+MAX_DAILY_PER_INSTALL = "80"
+REQUEST_TIMEOUT_MS = "25000"
+ALLOWED_APP_ID = "com.aistudio.rdfinance.krmdvp"
+
+# Optional Cloudflare KV binding for persistent per-installation quotas & rate limits.
+# Create with: npx wrangler kv namespace create RD_AI_QUOTA
+# [[kv_namespaces]]
+# binding = "RD_AI_QUOTA"
+# id = "<REPLACE_WITH_KV_NAMESPACE_ID>"

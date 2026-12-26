@@ -1,0 +1,6 @@
+{
+  "name": "RD Finance",
+  "description": "Aplikasi keuangan lokal-pertama multi-workspace dengan jurnal seimbang IDR, enkripsi SQLCipher & Android Keystore, ekspor XLSX asli, backup terenkripsi, dan kunci aplikasi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

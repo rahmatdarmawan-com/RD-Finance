@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="rd_forest_ink">#FF172E25</color>
+    <color name="rd_deep">#FF0E3226</color>
+    <color name="rd_green">#FF174E38</color>
+    <color name="rd_lime">#FFD9F0B2</color>
+    <color name="rd_mint">#FFB8D7C6</color>
+    <color name="rd_sage">#FF7CAE88</color>
+    <color name="rd_paper">#FFF7F9F1</color>
+    <color name="rd_positive">#FF08794E</color>
+    <color name="rd_negative">#FFB9273C</color>
+    <color name="rd_warning">#FF8B5908</color>
+</resources>

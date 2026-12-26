@@ -1,0 +1,118 @@
+<resources>
+    <string name="app_name">RD Finance</string>
+    <string name="app_tagline">Make sense of money.</string>
+    <string name="app_subtagline">Your money. Your data. Your control.</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_home">Beranda</string>
+    <string name="nav_transactions">Transaksi</string>
+    <string name="nav_ai">Asisten</string>
+    <string name="nav_lab">Lab</string>
+    <string name="nav_reports">Laporan</string>
+
+    <!-- Common Actions -->
+    <string name="action_save">Simpan</string>
+    <string name="action_cancel">Batal</string>
+    <string name="action_close">Tutup</string>
+    <string name="action_edit">Ubah</string>
+    <string name="action_archive">Arsipkan</string>
+    <string name="action_restore_archive">Aktifkan Lagi</string>
+    <string name="action_void">Batalkan Transaksi</string>
+    <string name="action_refund">Catat Refund</string>
+    <string name="action_add">Tambah</string>
+    <string name="action_back">Kembali</string>
+    <string name="action_settings">Pengaturan</string>
+    <string name="action_continue">Lanjutkan</string>
+    <string name="action_retry">Coba Lagi</string>
+    <string name="action_delete">Hapus</string>
+    <string name="action_confirm">Konfirmasi</string>
+    <string name="action_export_xlsx">Ekspor XLSX</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_title">Bikin urusan uang jadi lebih chill &amp; jelas</string>
+    <string name="onboarding_subtitle">Catat keluar-masuk, pasang budget, dan cek recap bulanan di satu tempat. Semua data tetap aman di HP kamu.</string>
+    <string name="onboarding_badge_local">Lokal di HP kamu</string>
+    <string name="onboarding_badge_lang">Bahasa Indonesia</string>
+    <string name="onboarding_privacy_consent">Aku paham data tersimpan lokal di HP ini dan siap jaga file backup sendiri.</string>
+    <string name="onboarding_ws_prompt">Pilih ruang keuangan utama kamu</string>
+    <string name="onboarding_ws_name_label">Nama Ruang Keuangan</string>
+    <string name="onboarding_ws_name_placeholder">Misal: Pribadi, Kas Keluarga, Side Hustle</string>
+    <string name="onboarding_start_btn">Mulai Sekarang</string>
+    <string name="onboarding_demo_btn">Coba Mode Demo</string>
+
+    <!-- Workspaces -->
+    <string name="ws_personal">Pribadi</string>
+    <string name="ws_family">Keluarga</string>
+    <string name="ws_organization">Organisasi</string>
+    <string name="ws_business">Bisnis</string>
+    <string name="ws_project">Proyek</string>
+    <string name="ws_switcher_title">Ganti Ruang Keuangan</string>
+    <string name="ws_switcher_subtitle">Tiap ruang punya rekening, kategori, dan recap masing-masing biar nggak kecampur.</string>
+
+    <!-- Empty States & Microcopy -->
+    <string name="empty_tx_title">Belum ada catatan</string>
+    <string name="empty_tx_body">Catat pemasukan atau pengeluaran pertamamu biar arus kas langsung kebaca.</string>
+    <string name="empty_account_title">Dompet belum ditambah</string>
+    <string name="empty_account_body">Masukkan akun tunai, bank, e-wallet, atau investasi biar saldo selalu update.</string>
+    <string name="empty_budget_title">Budget bulan ini masih kosong</string>
+    <string name="empty_budget_body">Pasang batas per kategori biar jajan tetap aman dan nggak kebablasan.</string>
+    <string name="quick_add_prompt">Catat Baru</string>
+
+    <!-- Transaction Types -->
+    <string name="tx_income">Pemasukan</string>
+    <string name="tx_expense">Pengeluaran</string>
+    <string name="tx_transfer">Pindah Kantong</string>
+    <string name="tx_opening_balance">Saldo Awal</string>
+    <string name="tx_refund">Refund</string>
+    <string name="tx_voided">Dibatalkan</string>
+    <string name="tx_ocr_disabled">Scan Struk</string>
+    <string name="tx_voice_disabled">Catat dari Teks</string>
+
+    <!-- Account Types -->
+    <string name="acc_cash">Tunai</string>
+    <string name="acc_bank">Bank</string>
+    <string name="acc_ewallet">E-Wallet</string>
+    <string name="acc_investment">Aset Investasi</string>
+
+    <!-- Balance & Reports -->
+    <string name="balance_total">Total Saldo</string>
+    <string name="balance_hidden_cd">Tampilkan atau sembunyikan saldo</string>
+    <string name="report_cash_mode_notice">Dihitung dari arus kas bersih. Transfer antar rekening sendiri nggak dihitung masuk atau keluar.</string>
+    <string name="report_balanced_badge">Catatan Seimbang</string>
+
+    <!-- Demo Banner -->
+    <string name="demo_banner_title">Mode Demo</string>
+    <string name="demo_banner_body">Angka di sini cuma contoh, catatan aslimu tetap aman.</string>
+    <string name="demo_exit">Keluar</string>
+
+    <!-- App Lock -->
+    <string name="lock_title">RD Finance Dikunci</string>
+    <string name="lock_subtitle">Verifikasi dulu buat buka catatan keuanganmu.</string>
+    <string name="lock_biometric_btn">Buka pakai Sidik Jari / Wajah</string>
+    <string name="lock_pin_hint">Masukkan PIN 6 angka</string>
+
+    <!-- Asisten -->
+    <string name="status_unavailable">Belum Tersedia</string>
+    <string name="ai_placeholder_title">Asisten</string>
+    <string name="ai_placeholder_body">Tanya soal arus kas, ketik cepat, kirim VN, atau scan struk. Semuanya masuk jadi draf dulu sebelum kamu simpan.</string>
+    <string name="ai_consent_title">Izin Pemrosesan</string>
+    <string name="ai_consent_body">Cuma pesan, VN, atau foto struk yang kamu kirim (plus ringkasan angka kalau kamu aktifkan) yang diproses. Nama rekening, catatan pribadi, dan data lengkap tetap di HP kamu.</string>
+    <string name="ai_input_hint">Tanya soal arus kas, budget, atau nabung…</string>
+    <string name="ai_draft_hint">Misal: kopi 28rb sama parkir 2rb</string>
+    <string name="lab_placeholder_title">Alat Finansial</string>
+    <string name="lab_placeholder_body">Kumpulan kalkulator &amp; planner siap pakai langsung di HP kamu.</string>
+
+    <!-- About -->
+    <string name="about_title">Tentang Kami</string>
+    <string name="about_developer_label">Pengembang</string>
+    <string name="about_developer_name">Rahmat Darmawan, M.Ak., CMM.</string>
+    <string name="about_portrait_cd">Foto Rahmat Darmawan, M.Ak., CMM., pengembang RD Finance</string>
+    <string name="about_narrative">RD Finance dirancang untuk membantu pengguna mencatat, mengelola, dan merencanakan keuangan secara praktis, dengan tetap menjaga privasi dan kendali atas data pribadi serta tidak mempromosikan produk keuangan berbasis riba.</string>
+    <string name="about_website">https://finance.rahmatdarmawan.com</string>
+    <string name="about_ecosystem">Ekosistem RD Nexus</string>
+    <string name="about_privacy_note">Catatan keuangan tetap privat di HP kamu. Fitur asisten, VN, dan scan struk cuma jalan setelah kamu izinkan.</string>
+
+    <!-- Encryption Errors -->
+    <string name="encryption_error_title">Data Belum Dapat Dibuka</string>
+    <string name="encryption_error_body">Demi keamanan, akses catatan dikunci sementara hingga proteksi perangkat kembali siap.</string>
+</resources>
