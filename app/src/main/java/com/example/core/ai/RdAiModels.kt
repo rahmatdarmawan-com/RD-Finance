@@ -196,13 +196,18 @@ object ReceiptImageMath {
 object RdAiErrorFormatter {
     fun toUserMessage(t: Throwable): String {
         val raw = t.message.orEmpty()
+        val className = t.javaClass.name
         return when {
-            raw.contains("App Check", ignoreCase = true) ||
+            className.contains("Recaptcha", ignoreCase = true) ||
+                raw.contains("INVALID_SITEKEY", ignoreCase = true) ||
+                raw.contains("INVALID_KEYTYPE", ignoreCase = true) ||
+                raw.contains("INVALID_PACKAGE_NAME", ignoreCase = true) ||
+                raw.contains("App Check", ignoreCase = true) ||
                 raw.contains("403", ignoreCase = true) ||
                 raw.contains("PERMISSION_DENIED", ignoreCase = true) ||
                 raw.contains("UNAUTHENTICATED", ignoreCase = true) ||
                 raw.contains("401", ignoreCase = true) ->
-                "Verifikasi perangkat terkendala sementara. Pastikan aplikasi versi terbaru, tutup lalu buka kembali aplikasi."
+                "Verifikasi perangkat terkendala sementara. Buka Pengaturan > Diagnostik Koneksi AI untuk melihat detail penyebabnya."
             raw.contains("quota", ignoreCase = true) ||
                 raw.contains("429", ignoreCase = true) ||
                 raw.contains("RESOURCE_EXHAUSTED", ignoreCase = true) ||

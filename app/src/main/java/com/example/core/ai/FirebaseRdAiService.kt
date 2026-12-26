@@ -1,7 +1,9 @@
 package com.example.core.ai
 
 import android.graphics.Bitmap
+import com.example.core.security.AppCheckDiagnosticsStore
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.QuotaExceededException
@@ -128,7 +130,7 @@ Aturan:
     }
 
     private val primaryChatModel by lazy {
-        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+        Firebase.ai(app = FirebaseApp.getInstance(), backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = PRIMARY_MODEL,
             generationConfig = generationConfig {
                 temperature = 0.6f
@@ -139,7 +141,7 @@ Aturan:
     }
 
     private val fallbackChatModel by lazy {
-        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+        Firebase.ai(app = FirebaseApp.getInstance(), backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = FALLBACK_MODEL,
             generationConfig = generationConfig {
                 temperature = 0.6f
@@ -150,7 +152,7 @@ Aturan:
     }
 
     private val primaryDraftModel by lazy {
-        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+        Firebase.ai(app = FirebaseApp.getInstance(), backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = PRIMARY_MODEL,
             generationConfig = generationConfig {
                 temperature = 0.1f
@@ -164,7 +166,7 @@ Aturan:
     }
 
     private val fallbackDraftModel by lazy {
-        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+        Firebase.ai(app = FirebaseApp.getInstance(), backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = FALLBACK_MODEL,
             generationConfig = generationConfig {
                 temperature = 0.1f
@@ -201,6 +203,8 @@ Aturan:
             add(content(role = "user") { text(finalPrompt) })
         }
 
+        ensureAppCheckTokenPreflight(forceRefresh = false)
+
         var emittedAny = false
         try {
             withTimeout(PRIMARY_TIMEOUT_MS) {
@@ -212,20 +216,31 @@ Aturan:
                     }
                 }
             }
+            AppCheckDiagnosticsStore.clearRuntimeFailure()
             emit(RdAiStreamEvent.Completed(usedFallback = false))
         } catch (t: Throwable) {
             if (t is CancellationException && t !is TimeoutCancellationException) throw t
-            if (emittedAny || !isTransientFailoverError(t)) throw t
+            if (emittedAny || !isTransientFailoverError(t)) {
+                AppCheckDiagnosticsStore.recordRuntimeFailure("AI_CHAT_PRIMARY", t)
+                throw t
+            }
 
-            withTimeout(FALLBACK_TIMEOUT_MS) {
-                fallbackChatModel.generateContentStream(chatContents).collect { chunk ->
-                    val piece = chunk.text.orEmpty()
-                    if (piece.isNotEmpty()) {
-                        emit(RdAiStreamEvent.Chunk(piece, usedFallback = true))
+            try {
+                withTimeout(FALLBACK_TIMEOUT_MS) {
+                    fallbackChatModel.generateContentStream(chatContents).collect { chunk ->
+                        val piece = chunk.text.orEmpty()
+                        if (piece.isNotEmpty()) {
+                            emit(RdAiStreamEvent.Chunk(piece, usedFallback = true))
+                        }
                     }
                 }
+                AppCheckDiagnosticsStore.clearRuntimeFailure()
+                emit(RdAiStreamEvent.Completed(usedFallback = true))
+            } catch (ft: Throwable) {
+                if (ft is CancellationException && ft !is TimeoutCancellationException) throw ft
+                AppCheckDiagnosticsStore.recordRuntimeFailure("AI_CHAT_FALLBACK", ft)
+                throw ft
             }
-            emit(RdAiStreamEvent.Completed(usedFallback = true))
         }
     }
 
@@ -242,18 +257,24 @@ Aturan:
             appendLine(freeText.trim())
         }
 
+        ensureAppCheckTokenPreflight(forceRefresh = false)
+
         val responseText = try {
             withTimeout(PRIMARY_TIMEOUT_MS) {
                 primaryDraftModel.generateContent(prompt).text.orEmpty()
             }
         } catch (t: Throwable) {
             if (t is CancellationException && t !is TimeoutCancellationException) throw t
-            if (!isTransientFailoverError(t)) throw t
+            if (!isTransientFailoverError(t)) {
+                AppCheckDiagnosticsStore.recordRuntimeFailure("AI_DRAFT_TEXT", t)
+                throw t
+            }
             withTimeout(FALLBACK_TIMEOUT_MS) {
                 fallbackDraftModel.generateContent(prompt).text.orEmpty()
             }
         }
 
+        AppCheckDiagnosticsStore.clearRuntimeFailure()
         if (responseText.isBlank()) {
             error("Respons JSON kosong dari layanan.")
         }
@@ -285,18 +306,24 @@ Aturan:
             text(prompt)
         }
 
+        ensureAppCheckTokenPreflight(forceRefresh = false)
+
         val responseText = try {
             withTimeout(PRIMARY_TIMEOUT_MS) {
                 primaryDraftModel.generateContent(inputContent).text.orEmpty()
             }
         } catch (t: Throwable) {
             if (t is CancellationException && t !is TimeoutCancellationException) throw t
-            if (!isTransientFailoverError(t)) throw t
+            if (!isTransientFailoverError(t)) {
+                AppCheckDiagnosticsStore.recordRuntimeFailure("AI_RECEIPT_SCAN", t)
+                throw t
+            }
             withTimeout(FALLBACK_TIMEOUT_MS) {
                 fallbackDraftModel.generateContent(inputContent).text.orEmpty()
             }
         }
 
+        AppCheckDiagnosticsStore.clearRuntimeFailure()
         if (responseText.isBlank()) {
             error("Tidak ada hasil pembacaan dari foto struk.")
         }
@@ -329,18 +356,24 @@ Aturan:
             text(prompt)
         }
 
+        ensureAppCheckTokenPreflight(forceRefresh = false)
+
         val responseText = try {
             withTimeout(PRIMARY_TIMEOUT_MS) {
                 primaryDraftModel.generateContent(inputContent).text.orEmpty()
             }
         } catch (t: Throwable) {
             if (t is CancellationException && t !is TimeoutCancellationException) throw t
-            if (!isTransientFailoverError(t)) throw t
+            if (!isTransientFailoverError(t)) {
+                AppCheckDiagnosticsStore.recordRuntimeFailure("AI_VOICE_DRAFT", t)
+                throw t
+            }
             withTimeout(FALLBACK_TIMEOUT_MS) {
                 fallbackDraftModel.generateContent(inputContent).text.orEmpty()
             }
         }
 
+        AppCheckDiagnosticsStore.clearRuntimeFailure()
         if (responseText.isBlank()) {
             error("Tidak ada hasil pembacaan dari rekaman suara.")
         }

@@ -56,6 +56,7 @@ sealed class AppDestination {
     data object BackupAndExport : AppDestination()
     data object Security : AppDestination()
     data object Permissions : AppDestination()
+    data object AiDiagnostics : AppDestination()
     data object ReceiptScanner : AppDestination()
 }
 
