@@ -6,7 +6,7 @@
 - Database: Local-first encrypted SQLCipher Room (unchanged, zero data reset)
 - Active AI Engine: Firebase AI Logic (`gemini-4-hydrogen` LOW → `gemini-3.5-flash-lite` MINIMAL) via Firebase BoM `35.1.0` (`firebase-ai:18.1.0`, `firebase-appcheck:20.0.0`, `firebase-appcheck-recaptcha:20.0.0`, `firebase-common:23.0.0`, `recaptcha:18.7.1`)
 - Firebase Project ID: `gen-lang-client-0567044374` (`mobilesdk_app_id`: `1:865284741982:android:366208f7fdb5073e3e4dcf`)
-- Production reCAPTCHA Enterprise Site Key: `6LdEKIEuAAAAACZ_Zo7wsmeFb4bHKILOAzeUyk9h` (non-Play Store apps enabled, App Check enforcement enabled, Token TTL 1 hour)
+- Production reCAPTCHA Enterprise Site Key: `6LdEKlEuAAAAACZ_Zo7wsmeFb4bHKILOAzeUyk9h` (non-Play Store apps enabled, App Check enforcement enabled, Token TTL 1 hour; corrected one-character typo from uppercase `I` to lowercase `l` after physical release Logcat confirmed `INVALID_SITEKEY`)
 - Inactive Backup Architecture: `backend/cloudflare-worker/` (left untouched and inactive)
 
 ## Root Cause Confirmed & Fixed

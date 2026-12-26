@@ -157,7 +157,7 @@ val verifyReleaseFirebaseConfig = tasks.register("verifyReleaseFirebaseConfig") 
     val expectedProjectId = "gen-lang-client-0567044374"
     val expectedAppId = "1:865284741982:android:366208f7fdb5073e3e4dcf"
     val expectedSenderId = "865284741982"
-    val expectedRecaptchaKey = "6LdEKIEuAAAAACZ_Zo7wsmeFb4bHKILOAzeUyk9h"
+    val expectedRecaptchaKey = "6LdEKlEuAAAAACZ_Zo7wsmeFb4bHKILOAzeUyk9h"
 
     val gsFile = appModuleDir.resolve("google-services.json")
     if (!gsFile.isFile) {
