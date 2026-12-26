@@ -5,10 +5,12 @@
 - Namespace: `com.example` (preserved)
 - Database: Local-first encrypted SQLCipher Room (unchanged, zero data reset)
 - Active AI Engine: Firebase AI Logic (`gemini-4-hydrogen` LOW → `gemini-3.5-flash-lite` MINIMAL) with Firebase App Check (`RecaptchaAppCheckProviderFactory` for release, `DebugAppCheckProviderFactory` for debug)
+- Production reCAPTCHA Enterprise Site Key: `6LdEKIEuAAAAACZ_Zo7wsmeFb4bHKILOAzeUyk9h` in `app/src/main/res/values/firebase_applet_config.xml` (non-Play Store apps & package name verification configured in GCP/Firebase; App Check enforcement enabled)
 
 ## Actual Build & Test Results
 1. **Debug Compilation (`compile_applet`)**: **PASSED** (`Build succeeded - the applet is compiled`).
-2. **Unit & Robolectric Tests (`./gradlew :app:testDebugUnitTest --console=plain`)**: **PASSED** (`BUILD SUCCESSFUL in 11s`, 32 tests completed, 0 failed — including all 11 new tests in `RdMarkdownParserTest`).
+2. **Release Compilation & Resource Packaging (`./gradlew :app:compileReleaseKotlin --console=plain`)**: **PASSED** — verified `recaptcha_site_key` is packaged as `6LdEKIEuAAAAACZ_Zo7wsmeFb4bHKILOAzeUyk9h` in `app/build/intermediates/packaged_res/release/packageReleaseResources/values/values.xml`.
+3. **Unit & Robolectric Tests (`./gradlew :app:testDebugUnitTest --console=plain`)**: **PASSED** (`BUILD SUCCESSFUL`, 32 tests completed, 0 skipped, 0 failed, 0 errors — including all 11 tests in `RdMarkdownParserTest`).
    - Verified: H1/H2/H3 headings & dividers, nested bold/italic (`**Prinsip *High Risk, High Return***` and `**Pertumbuhan Majemuk (*Compound Growth*)**`), math/currency/percentage/operator/snake_case preservation (`Rp2.500.000`, `2,5%`, `5 * 4 = 20`, `saldo > 0`, `x < 10`, `total_saldo_idr`), LaTeX math simplification (both delimited and bare commands, without stripping literal braces outside delimiters), Markdown tables & nested bullet lists, blocking unsafe `javascript:` link schemes while allowing `https://`, streaming stabilization for incomplete headings/bold/code fences, safe HTML tag stripping, code blocks & blockquotes, and sanitized error messages.
 
 ## Signed Release APK / AAB Status
