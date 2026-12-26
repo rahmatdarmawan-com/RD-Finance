@@ -1,10 +1,12 @@
 package com.example.feature.ai
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.core.ai.FirebaseRdAiService
 import com.example.core.ai.RdAiChatMessage
+import com.example.core.ai.RdAiErrorContext
 import com.example.core.ai.RdAiErrorFormatter
 import com.example.core.ai.RdAiMode
 import com.example.core.ai.RdAiParsedDraft
@@ -215,7 +217,7 @@ class RdAiViewModel(
                 availableExpenseCategories = expenseCats,
                 availableIncomeCategories = incomeCats
             )
-            applyDraftResult(result, snapshot, retryPrompt = clean)
+            applyDraftResult(result, snapshot, retryPrompt = clean, errorContext = RdAiErrorContext.DRAFT_TEXT)
         }
     }
 
@@ -242,7 +244,7 @@ class RdAiViewModel(
                 availableExpenseCategories = expenseCats,
                 availableIncomeCategories = incomeCats
             )
-            applyDraftResult(result, snapshot, retryPrompt = null)
+            applyDraftResult(result, snapshot, retryPrompt = null, errorContext = RdAiErrorContext.RECEIPT)
         }
     }
 
@@ -272,7 +274,7 @@ class RdAiViewModel(
                 availableExpenseCategories = expenseCats,
                 availableIncomeCategories = incomeCats
             )
-            applyDraftResult(result, snapshot, retryPrompt = null)
+            applyDraftResult(result, snapshot, retryPrompt = null, errorContext = RdAiErrorContext.VOICE)
         }
     }
 
@@ -291,7 +293,8 @@ class RdAiViewModel(
     private fun applyDraftResult(
         result: Result<com.example.core.ai.RdAiParseResponse>,
         snapshot: WorkspaceSnapshot?,
-        retryPrompt: String?
+        retryPrompt: String?,
+        errorContext: RdAiErrorContext
     ) {
         val activeAccounts = snapshot?.accounts?.filter { it.archivedAtUtc == null }.orEmpty()
         val defaultAccountId = activeAccounts.firstOrNull()?.id.orEmpty()
@@ -338,7 +341,7 @@ class RdAiViewModel(
             _uiState.update {
                 it.copy(
                     isGenerating = false,
-                    errorMessage = RdAiErrorFormatter.toUserMessage(t),
+                    errorMessage = RdAiErrorFormatter.toUserMessage(t, errorContext),
                     lastFailedPrompt = retryPrompt
                 )
             }
@@ -370,10 +373,10 @@ class RdAiViewModel(
     }
 
     companion object {
-        fun factory(): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
+        fun factory(appContext: Context? = null): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return RdAiViewModel() as T
+                return RdAiViewModel(FirebaseRdAiService(appContext?.applicationContext)) as T
             }
         }
     }

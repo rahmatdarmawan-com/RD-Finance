@@ -26,4 +26,9 @@
 
 ## Notes for Independent Release Distribution
 - Ensure **release** builds (not debug builds) are distributed so `RecaptchaAppCheckProviderFactory` protects Firebase AI Logic traffic.
+- All user-facing AI diagnostics screens, APK fingerprint displays, and technical configuration menus have been removed from production builds.
+- Internal troubleshooting uses sanitized Logcat-only logging (`RdInternalAiLogger`, tag `RdAiInternal`) that redacts `AIza...` keys, JWTs, `Bearer` tokens, and opaque strings ≥ 60 characters; it never logs prompts, financial records, receipts, audio, or user identity data.
+- `app/build.gradle.kts` enforces `MissingGoogleServicesStrategy.ERROR` and runs `verifyReleaseFirebaseConfig` during release builds to guarantee Firebase resources and manifest providers are present, `debuggable` is disabled, and forbidden diagnostic screens/strings are absent.
+- **Residual hardening note**: `firebase-appcheck-debug` remains declared under `implementation` to preserve the project template layout, though usage is strictly gated behind `if (BuildConfig.DEBUG)` in `AppCheckConfig.kt`. Moving it to `debugImplementation` with separate `src/debug` and `src/release` provider initializers is a recommended follow-up hardening step.
 - Never commit `my-upload-key.jks`, `.env`, `GEMINI_API_KEY`, or real user backup files to any repository.
+

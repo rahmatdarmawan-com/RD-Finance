@@ -11,6 +11,7 @@ import com.example.core.network.DriveBackupGateway
 import com.example.core.network.GeminiAssistantGateway
 import com.example.core.security.KeyProvisionResult
 import com.example.core.security.KeystoreKeyManager
+import com.example.core.security.initializeReleaseFirebaseAndAppCheck
 
 sealed class DatabaseInitState {
     data class Ready(
@@ -39,6 +40,9 @@ class RdFinanceApplication : Application() {
         preferencesDataStore = UserPreferencesDataStore(this)
         keyManager = KeystoreKeyManager(this)
         initializeDatabase()
+        // Idempotent FirebaseApp init (and production RecaptchaAppCheckProviderFactory in release builds).
+        // Failures never block offline SQLCipher financial features.
+        initializeReleaseFirebaseAndAppCheck(this)
     }
 
     fun initializeDatabase() {

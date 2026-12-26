@@ -1,11 +1,15 @@
 package com.example.core.ai
 
+import android.content.Context
 import android.graphics.Bitmap
-import com.example.core.security.AppCheckDiagnosticsStore
+import com.example.core.security.RdInternalAiLogger
+import com.example.core.security.ensureFirebaseInitialized
+import com.google.android.gms.tasks.Task
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.Schema
@@ -18,7 +22,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 sealed class RdAiStreamEvent {
     data class Chunk(val deltaText: String, val usedFallback: Boolean) : RdAiStreamEvent()
@@ -58,11 +65,14 @@ interface RdAiService {
  * Uses gemini-4-hydrogen (ThinkingLevel.LOW) with automatic failover to gemini-3.5-flash-lite
  * (ThinkingLevel.MINIMAL) on transient timeouts, quota exhaustion, or HTTP 429/503/504 errors.
  */
-class FirebaseRdAiService : RdAiService {
+class FirebaseRdAiService(
+    private val appContext: Context? = null
+) : RdAiService {
 
     companion object {
         private const val PRIMARY_MODEL = "gemini-4-hydrogen"
         private const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
+        private const val APP_CHECK_PREFLIGHT_TIMEOUT_MS = 20_000L
         private const val PRIMARY_TIMEOUT_MS = 25_000L
         private const val FALLBACK_TIMEOUT_MS = 35_000L
 
@@ -129,8 +139,58 @@ Aturan:
         )
     }
 
+    private fun resolveFirebaseApp(): FirebaseApp {
+        val ctx = appContext
+        if (ctx != null) {
+            return ensureFirebaseInitialized(ctx)
+                ?: throw IllegalStateException("FirebaseApp unavailable")
+        }
+        return FirebaseApp.getInstance()
+    }
+
+    private suspend fun <T> Task<T>.awaitGmsTask(): T = suspendCancellableCoroutine { cont ->
+        addOnCompleteListener { task ->
+            if (task.isCanceled) {
+                cont.cancel()
+            } else {
+                val ex = task.exception
+                if (ex != null) cont.resumeWithException(ex)
+                else cont.resume(task.result)
+            }
+        }
+    }
+
+    private suspend fun ensureAppCheckTokenPreflight(app: FirebaseApp) {
+        val startedAt = System.currentTimeMillis()
+        try {
+            withTimeout(APP_CHECK_PREFLIGHT_TIMEOUT_MS) {
+                FirebaseAppCheck.getInstance(app).getAppCheckToken(false).awaitGmsTask()
+            }
+            RdInternalAiLogger.logInfo(
+                "APP_CHECK_TOKEN",
+                "ok elapsed=${System.currentTimeMillis() - startedAt}ms"
+            )
+        } catch (c: CancellationException) {
+            if (c is TimeoutCancellationException) {
+                RdInternalAiLogger.logFailure(
+                    "APP_CHECK_TOKEN",
+                    c,
+                    System.currentTimeMillis() - startedAt
+                )
+            }
+            throw c
+        } catch (t: Throwable) {
+            RdInternalAiLogger.logFailure(
+                "APP_CHECK_TOKEN",
+                t,
+                System.currentTimeMillis() - startedAt
+            )
+            throw t
+        }
+    }
+
     private val primaryChatModel by lazy {
-        Firebase.ai(app = FirebaseApp.getInstance(), backend = GenerativeBackend.googleAI()).generativeModel(
+        Firebase.ai(app = resolveFirebaseApp(), backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = PRIMARY_MODEL,
             generationConfig = generationConfig {
                 temperature = 0.6f
@@ -141,7 +201,7 @@ Aturan:
     }
 
     private val fallbackChatModel by lazy {
-        Firebase.ai(app = FirebaseApp.getInstance(), backend = GenerativeBackend.googleAI()).generativeModel(
+        Firebase.ai(app = resolveFirebaseApp(), backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = FALLBACK_MODEL,
             generationConfig = generationConfig {
                 temperature = 0.6f
@@ -152,7 +212,7 @@ Aturan:
     }
 
     private val primaryDraftModel by lazy {
-        Firebase.ai(app = FirebaseApp.getInstance(), backend = GenerativeBackend.googleAI()).generativeModel(
+        Firebase.ai(app = resolveFirebaseApp(), backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = PRIMARY_MODEL,
             generationConfig = generationConfig {
                 temperature = 0.1f
@@ -166,7 +226,7 @@ Aturan:
     }
 
     private val fallbackDraftModel by lazy {
-        Firebase.ai(app = FirebaseApp.getInstance(), backend = GenerativeBackend.googleAI()).generativeModel(
+        Firebase.ai(app = resolveFirebaseApp(), backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = FALLBACK_MODEL,
             generationConfig = generationConfig {
                 temperature = 0.1f
@@ -203,9 +263,11 @@ Aturan:
             add(content(role = "user") { text(finalPrompt) })
         }
 
-        ensureAppCheckTokenPreflight(forceRefresh = false)
+        val app = resolveFirebaseApp()
+        ensureAppCheckTokenPreflight(app)
 
         var emittedAny = false
+        val startedAt = System.currentTimeMillis()
         try {
             withTimeout(PRIMARY_TIMEOUT_MS) {
                 primaryChatModel.generateContentStream(chatContents).collect { chunk ->
@@ -216,15 +278,16 @@ Aturan:
                     }
                 }
             }
-            AppCheckDiagnosticsStore.clearRuntimeFailure()
+            RdInternalAiLogger.logInfo("AI_CHAT_PRIMARY", "ok elapsed=${System.currentTimeMillis() - startedAt}ms")
             emit(RdAiStreamEvent.Completed(usedFallback = false))
         } catch (t: Throwable) {
             if (t is CancellationException && t !is TimeoutCancellationException) throw t
             if (emittedAny || !isTransientFailoverError(t)) {
-                AppCheckDiagnosticsStore.recordRuntimeFailure("AI_CHAT_PRIMARY", t)
+                RdInternalAiLogger.logFailure("AI_CHAT_PRIMARY", t, System.currentTimeMillis() - startedAt)
                 throw t
             }
 
+            val fallbackStart = System.currentTimeMillis()
             try {
                 withTimeout(FALLBACK_TIMEOUT_MS) {
                     fallbackChatModel.generateContentStream(chatContents).collect { chunk ->
@@ -234,11 +297,11 @@ Aturan:
                         }
                     }
                 }
-                AppCheckDiagnosticsStore.clearRuntimeFailure()
+                RdInternalAiLogger.logInfo("AI_CHAT_FALLBACK", "ok elapsed=${System.currentTimeMillis() - fallbackStart}ms")
                 emit(RdAiStreamEvent.Completed(usedFallback = true))
             } catch (ft: Throwable) {
                 if (ft is CancellationException && ft !is TimeoutCancellationException) throw ft
-                AppCheckDiagnosticsStore.recordRuntimeFailure("AI_CHAT_FALLBACK", ft)
+                RdInternalAiLogger.logFailure("AI_CHAT_FALLBACK", ft, System.currentTimeMillis() - fallbackStart)
                 throw ft
             }
         }
@@ -257,8 +320,10 @@ Aturan:
             appendLine(freeText.trim())
         }
 
-        ensureAppCheckTokenPreflight(forceRefresh = false)
+        val app = resolveFirebaseApp()
+        ensureAppCheckTokenPreflight(app)
 
+        val startedAt = System.currentTimeMillis()
         val responseText = try {
             withTimeout(PRIMARY_TIMEOUT_MS) {
                 primaryDraftModel.generateContent(prompt).text.orEmpty()
@@ -266,7 +331,7 @@ Aturan:
         } catch (t: Throwable) {
             if (t is CancellationException && t !is TimeoutCancellationException) throw t
             if (!isTransientFailoverError(t)) {
-                AppCheckDiagnosticsStore.recordRuntimeFailure("AI_DRAFT_TEXT", t)
+                RdInternalAiLogger.logFailure("AI_DRAFT_TEXT", t, System.currentTimeMillis() - startedAt)
                 throw t
             }
             withTimeout(FALLBACK_TIMEOUT_MS) {
@@ -274,7 +339,6 @@ Aturan:
             }
         }
 
-        AppCheckDiagnosticsStore.clearRuntimeFailure()
         if (responseText.isBlank()) {
             error("Respons JSON kosong dari layanan.")
         }
@@ -306,8 +370,10 @@ Aturan:
             text(prompt)
         }
 
-        ensureAppCheckTokenPreflight(forceRefresh = false)
+        val app = resolveFirebaseApp()
+        ensureAppCheckTokenPreflight(app)
 
+        val startedAt = System.currentTimeMillis()
         val responseText = try {
             withTimeout(PRIMARY_TIMEOUT_MS) {
                 primaryDraftModel.generateContent(inputContent).text.orEmpty()
@@ -315,7 +381,7 @@ Aturan:
         } catch (t: Throwable) {
             if (t is CancellationException && t !is TimeoutCancellationException) throw t
             if (!isTransientFailoverError(t)) {
-                AppCheckDiagnosticsStore.recordRuntimeFailure("AI_RECEIPT_SCAN", t)
+                RdInternalAiLogger.logFailure("AI_RECEIPT_SCAN", t, System.currentTimeMillis() - startedAt)
                 throw t
             }
             withTimeout(FALLBACK_TIMEOUT_MS) {
@@ -323,7 +389,6 @@ Aturan:
             }
         }
 
-        AppCheckDiagnosticsStore.clearRuntimeFailure()
         if (responseText.isBlank()) {
             error("Tidak ada hasil pembacaan dari foto struk.")
         }
@@ -356,8 +421,10 @@ Aturan:
             text(prompt)
         }
 
-        ensureAppCheckTokenPreflight(forceRefresh = false)
+        val app = resolveFirebaseApp()
+        ensureAppCheckTokenPreflight(app)
 
+        val startedAt = System.currentTimeMillis()
         val responseText = try {
             withTimeout(PRIMARY_TIMEOUT_MS) {
                 primaryDraftModel.generateContent(inputContent).text.orEmpty()
@@ -365,7 +432,7 @@ Aturan:
         } catch (t: Throwable) {
             if (t is CancellationException && t !is TimeoutCancellationException) throw t
             if (!isTransientFailoverError(t)) {
-                AppCheckDiagnosticsStore.recordRuntimeFailure("AI_VOICE_DRAFT", t)
+                RdInternalAiLogger.logFailure("AI_VOICE_DRAFT", t, System.currentTimeMillis() - startedAt)
                 throw t
             }
             withTimeout(FALLBACK_TIMEOUT_MS) {
@@ -373,7 +440,6 @@ Aturan:
             }
         }
 
-        AppCheckDiagnosticsStore.clearRuntimeFailure()
         if (responseText.isBlank()) {
             error("Tidak ada hasil pembacaan dari rekaman suara.")
         }

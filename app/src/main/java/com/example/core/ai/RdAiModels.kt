@@ -192,44 +192,50 @@ object ReceiptImageMath {
     }
 }
 
-/** Honest, plain Indonesian error messages without leaking stack traces, status codes, or JSON errors. */
+enum class RdAiErrorContext {
+    CHAT,
+    DRAFT_TEXT,
+    RECEIPT,
+    VOICE
+}
+
+/** Honest, plain, nontechnical Indonesian error messages for production users. */
 object RdAiErrorFormatter {
-    fun toUserMessage(t: Throwable): String {
+    fun toUserMessage(
+        t: Throwable,
+        context: RdAiErrorContext = RdAiErrorContext.CHAT
+    ): String {
         val raw = t.message.orEmpty()
         val className = t.javaClass.name
         return when {
-            className.contains("Recaptcha", ignoreCase = true) ||
-                raw.contains("INVALID_SITEKEY", ignoreCase = true) ||
-                raw.contains("INVALID_KEYTYPE", ignoreCase = true) ||
-                raw.contains("INVALID_PACKAGE_NAME", ignoreCase = true) ||
-                raw.contains("App Check", ignoreCase = true) ||
-                raw.contains("403", ignoreCase = true) ||
-                raw.contains("PERMISSION_DENIED", ignoreCase = true) ||
-                raw.contains("UNAUTHENTICATED", ignoreCase = true) ||
-                raw.contains("401", ignoreCase = true) ->
-                "Verifikasi perangkat terkendala sementara. Buka Pengaturan > Diagnostik Koneksi AI untuk melihat detail penyebabnya."
+            t is IOException ||
+                className.contains("UnknownHost", ignoreCase = true) ||
+                raw.contains("Unable to resolve host", ignoreCase = true) ||
+                raw.contains("NetworkError", ignoreCase = true) ||
+                raw.contains("NETWORK_ERROR", ignoreCase = true) ->
+                "Fitur AI memerlukan koneksi internet. Kamu tetap bisa mencatat keuangan secara offline."
             raw.contains("quota", ignoreCase = true) ||
                 raw.contains("429", ignoreCase = true) ||
                 raw.contains("RESOURCE_EXHAUSTED", ignoreCase = true) ||
                 raw.contains("rate limit", ignoreCase = true) ->
-                "Batas penggunaan AI sementara telah tercapai. Tunggu beberapa saat lalu coba lagi."
-            raw.contains("timeout", ignoreCase = true) ||
+                "Batas penggunaan AI sementara telah tercapai. Silakan coba lagi nanti."
+            className.contains("Timeout", ignoreCase = true) ||
+                raw.contains("timeout", ignoreCase = true) ||
                 raw.contains("504", ignoreCase = true) ||
                 raw.contains("DEADLINE_EXCEEDED", ignoreCase = true) ->
-                "Koneksi terlalu lama merespons. Periksa jaringan lalu coba lagi."
-            raw.contains("503", ignoreCase = true) ||
-                raw.contains("unavailable", ignoreCase = true) ||
-                raw.contains("overloaded", ignoreCase = true) ->
-                "Layanan AI sedang tidak tersedia. Silakan coba kembali."
+                "Respons AI membutuhkan waktu lebih lama. Silakan coba lagi."
             raw.contains("JSON", ignoreCase = true) ||
                 raw.contains("kosong", ignoreCase = true) ->
-                "Foto atau pesan belum terbaca dengan jelas. Coba ulangi atau catat transaksi secara manual."
-            t is IOException ||
-                raw.contains("Unable to resolve host", ignoreCase = true) ||
-                raw.contains("NetworkError", ignoreCase = true) ->
-                "Fitur AI memerlukan koneksi internet. Catatan keuanganmu tetap dapat digunakan secara offline."
+                when (context) {
+                    RdAiErrorContext.RECEIPT ->
+                        "Foto belum terbaca dengan jelas. Coba ambil ulang atau catat transaksi secara manual."
+                    RdAiErrorContext.VOICE ->
+                        "Suara belum terbaca dengan jelas. Silakan coba lagi."
+                    else ->
+                        "Layanan AI sedang terkendala. Silakan coba lagi."
+                }
             else ->
-                "Layanan AI belum dapat memproses permintaan ini. Silakan coba kembali."
+                "Layanan AI sedang terkendala. Silakan coba lagi."
         }
     }
 }

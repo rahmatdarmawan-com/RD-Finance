@@ -78,7 +78,7 @@ secrets {
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
 }
 
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
+googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.ERROR }
 
 // Core local-first SQLCipher Room storage plus optional Firebase AI Logic (Gemini + App Check).
 // Firestore, Auth, Camera, and Location dependencies remain commented out to keep the APK lean.
@@ -142,3 +142,116 @@ dependencies {
   "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
 }
+
+val verifyReleaseFirebaseConfig = tasks.register("verifyReleaseFirebaseConfig") {
+  group = "verification"
+  description = "Validates google-services.json, generated Firebase resources, reCAPTCHA key, merged release manifest, and absence of production diagnostic screens."
+  dependsOn("processReleaseGoogleServices", "packageReleaseResources", "processReleaseMainManifest")
+
+  val projectRoot = rootDir
+  val appModuleDir = projectDir
+  val buildDirFile = layout.buildDirectory.asFile.get()
+
+  doLast {
+    val expectedPackage = "com.aistudio.rdfinance.krmdvp"
+    val expectedProjectId = "gen-lang-client-0567044374"
+    val expectedAppId = "1:865284741982:android:366208f7fdb5073e3e4dcf"
+    val expectedSenderId = "865284741982"
+    val expectedRecaptchaKey = "6LdEKIEuAAAAACZ_Zo7wsmeFb4bHKILOAzeUyk9h"
+
+    val gsFile = appModuleDir.resolve("google-services.json")
+    if (!gsFile.isFile) {
+      throw GradleException("Firebase validation failed: app/google-services.json is missing.")
+    }
+    val gsText = gsFile.readText()
+    listOf(
+      "project_id" to expectedProjectId,
+      "project_number" to expectedSenderId,
+      "package_name" to expectedPackage,
+      "mobilesdk_app_id" to expectedAppId
+    ).forEach { (field, expected) ->
+      if (!gsText.contains("\"$expected\"")) {
+        throw GradleException("Firebase validation failed: app/google-services.json missing expected $field value.")
+      }
+    }
+
+    val generatedGsXml = buildDirFile.resolve("generated/res/processReleaseGoogleServices/values/values.xml")
+    if (!generatedGsXml.isFile) {
+      throw GradleException("Firebase validation failed: generated processReleaseGoogleServices values.xml is missing.")
+    }
+    val generatedText = generatedGsXml.readText()
+    if (!generatedText.contains("<string name=\"google_app_id\" translatable=\"false\">$expectedAppId</string>")) {
+      throw GradleException("Firebase validation failed: generated google_app_id does not match expected app ID.")
+    }
+    if (!generatedText.contains("<string name=\"project_id\" translatable=\"false\">$expectedProjectId</string>")) {
+      throw GradleException("Firebase validation failed: generated project_id does not match expected project ID.")
+    }
+    if (!generatedText.contains("<string name=\"gcm_defaultSenderId\" translatable=\"false\">$expectedSenderId</string>")) {
+      throw GradleException("Firebase validation failed: generated gcm_defaultSenderId does not match expected sender ID.")
+    }
+    if (!Regex("<string name=\"google_api_key\"[^>]*>[^<]+</string>").containsMatchIn(generatedText)) {
+      throw GradleException("Firebase validation failed: generated google_api_key is missing or empty.")
+    }
+
+    val packagedResXml = buildDirFile.resolve("intermediates/packaged_res/release/packageReleaseResources/values/values.xml")
+    if (!packagedResXml.isFile) {
+      throw GradleException("Firebase validation failed: packaged release values.xml is missing.")
+    }
+    val packagedText = packagedResXml.readText()
+    if (!packagedText.contains("<string name=\"recaptcha_site_key\" translatable=\"false\">$expectedRecaptchaKey</string>")) {
+      throw GradleException("Firebase validation failed: release recaptcha_site_key resource is missing or mismatched.")
+    }
+    if (!packagedText.contains("<string name=\"google_app_id\" translatable=\"false\">$expectedAppId</string>")) {
+      throw GradleException("Firebase validation failed: packaged release google_app_id is missing or mismatched.")
+    }
+
+    val mergedManifest = buildDirFile.resolve("intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml")
+    if (!mergedManifest.isFile) {
+      throw GradleException("Firebase validation failed: merged release AndroidManifest.xml is missing.")
+    }
+    val manifestText = mergedManifest.readText()
+    if (!manifestText.contains("android:name=\"com.example.RdFinanceApplication\"")) {
+      throw GradleException("Firebase validation failed: RdFinanceApplication is not registered in merged release manifest.")
+    }
+    if (!manifestText.contains("com.google.firebase.provider.FirebaseInitProvider")) {
+      throw GradleException("Firebase validation failed: FirebaseInitProvider is missing from merged release manifest.")
+    }
+    if (!manifestText.contains("$expectedPackage.firebaseinitprovider")) {
+      throw GradleException("Firebase validation failed: FirebaseInitProvider authority mismatch in merged release manifest.")
+    }
+    if (manifestText.contains("android:debuggable=\"true\"")) {
+      throw GradleException("Security validation failed: release manifest must not be debuggable.")
+    }
+
+    val mainSrcDir = appModuleDir.resolve("src/main")
+    val forbiddenFiles = listOf(
+      mainSrcDir.resolve("java/com/example/feature/settings/AiDiagnosticsScreen.kt"),
+      mainSrcDir.resolve("java/com/example/core/ai/RdAiDiagnosticsRunner.kt")
+    )
+    forbiddenFiles.forEach { file ->
+      if (file.exists()) {
+        throw GradleException("Security validation failed: production diagnostic file still present: ${file.relativeTo(projectRoot)}")
+      }
+    }
+    val forbiddenUiStrings = listOf("Diagnostik Koneksi AI", "Uji Koneksi AI", "Salin Laporan Diagnostik")
+    mainSrcDir.walkTopDown()
+      .filter { it.isFile && (it.extension == "kt" || it.extension == "xml") }
+      .forEach { src ->
+        val body = src.readText()
+        forbiddenUiStrings.forEach { needle ->
+          if (body.contains(needle)) {
+            throw GradleException("Security validation failed: forbidden diagnostic UI string '$needle' found in ${src.relativeTo(projectRoot)}")
+          }
+        }
+      }
+
+    logger.lifecycle("RD Finance release Firebase & security validation passed (no credentials printed).")
+  }
+}
+
+tasks.configureEach {
+  if (name == "assembleRelease") {
+    dependsOn(verifyReleaseFirebaseConfig)
+  }
+}
+

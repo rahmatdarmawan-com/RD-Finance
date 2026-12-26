@@ -18,3 +18,24 @@
 
 ### Preserved
 - All existing features, SQLCipher local database schema, workspaces, accounting logic, Zakat & Haul home card, Reports playground dashboard, camera receipt scanner, voice note recorder, CSV/XLSX exports, App Lock, and `applicationId = "com.aistudio.rdfinance.krmdvp"`.
+
+## Unreleased — Critical Firebase Initialization Fix & Production Cleanup
+### Fixed
+- Resolved the root cause of `IllegalStateException: Default FirebaseApp is not initialized` on independently installed signed release APKs:
+  - Switched `googleServices { missingGoogleServicesStrategy }` in `app/build.gradle.kts` from `WARN` to `ERROR` so release builds fail fast instead of silently compiling without Firebase configuration.
+  - Added idempotent Application-level initialization (`initializeReleaseFirebaseAndAppCheck(this)`) inside `RdFinanceApplication.onCreate()` with strict order: `Application` → `FirebaseApp` init (default init with compiled `R.string.*` `FirebaseOptions` fallback) → `projectId` verification → `RecaptchaAppCheckProviderFactory` installation (release) → 20s App Check token preflight → `Firebase.ai(app = ...)`.
+  - Kept offline SQLCipher Room features fully operational even if Firebase initialization fails.
+
+### Added
+- `RdInternalAiLogger` in `AppCheckConfig.kt` for sanitized developer-only Logcat diagnostics (tag `RdAiInternal`) that redacts keys, JWTs, Bearer tokens, and long opaque strings.
+- `verifyReleaseFirebaseConfig` Gradle task validating `app/google-services.json`, generated/packaged release resources, merged release manifest (`RdFinanceApplication`, `FirebaseInitProvider`, non-debuggable), and absence of removed diagnostic files/strings.
+- `RdFirebaseInitAndSecurityTest.kt` covering logger sanitization, error category extraction, natural Indonesian error formatting, and Robolectric idempotent Firebase initialization.
+
+### Removed
+- All user-facing AI diagnostics and technical configuration UI (`AiDiagnosticsScreen.kt`, `RdAiDiagnosticsRunner.kt`, `RdAiDiagnosticsTest.kt`, `AppDestination.AiDiagnostics`, and the `Diagnostik Koneksi AI` settings row).
+
+### Changed
+- `RdAiErrorFormatter` now returns natural Indonesian messages scoped to chat, text draft, receipt, and voice contexts without technical codes or diagnostic screen references.
+- Hardened `proguard-rules.pro` with explicit `-keep` rules for Firebase AI, App Check, reCAPTCHA, Play Integrity, GMS Tasks, and `@JavascriptInterface`.
+- Preserved `.github/workflows/build-release.yml`, `KEY_ALIAS` signing configuration (`System.getenv("KEY_ALIAS") ?: "upload"`), and inactive `backend/cloudflare-worker/` backup architecture.
+

@@ -120,7 +120,6 @@ import com.example.feature.onboarding.OnboardingScreen
 import com.example.feature.reports.ReportsScreen
 import com.example.feature.security.AppLockScreen
 import com.example.feature.settings.AboutScreen
-import com.example.feature.settings.AiDiagnosticsScreen
 import com.example.feature.settings.BackupAndExportScreen
 import com.example.feature.settings.PermissionsStatusScreen
 import com.example.feature.settings.SecuritySettingsScreen
@@ -146,7 +145,7 @@ class MainActivity : FragmentActivity() {
         val app = application as RdFinanceApplication
         setContent {
             val vm: RdFinanceViewModel = viewModel(factory = RdFinanceViewModel.factory(app))
-            val aiVm: RdAiViewModel = viewModel(factory = RdAiViewModel.factory())
+            val aiVm: RdAiViewModel = viewModel(factory = RdAiViewModel.factory(app))
             val labVm: LabViewModel = viewModel(factory = LabViewModel.factory(app))
             appViewModel = vm
             val uiState by vm.uiState.collectAsStateWithLifecycle()
@@ -700,7 +699,6 @@ private fun RdFinanceRoot(vm: RdFinanceViewModel, aiVm: RdAiViewModel, labVm: La
                 onOpenBackupAndExport = { vm.navigateTo(AppDestination.BackupAndExport) },
                 onOpenSecurity = { vm.navigateTo(AppDestination.Security) },
                 onOpenPermissions = { vm.navigateTo(AppDestination.Permissions) },
-                onOpenAiDiagnostics = { vm.navigateTo(AppDestination.AiDiagnostics) },
                 onOpenAbout = { vm.navigateTo(AppDestination.About) },
                 onToggleDemoMode = {
                     if (uiState.isDemoMode) vm.exitIsolatedDemoMode()
@@ -723,9 +721,6 @@ private fun RdFinanceRoot(vm: RdFinanceViewModel, aiVm: RdAiViewModel, labVm: La
                 onLockNow = { vm.lockNow() }
             )
             AppDestination.Permissions -> PermissionsStatusScreen(
-                onBack = { vm.navigateBack() }
-            )
-            AppDestination.AiDiagnostics -> AiDiagnosticsScreen(
                 onBack = { vm.navigateBack() }
             )
             AppDestination.BackupAndExport -> BackupAndExportScreen(

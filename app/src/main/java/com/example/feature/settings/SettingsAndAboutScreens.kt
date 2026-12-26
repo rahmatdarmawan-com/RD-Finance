@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Science
@@ -114,7 +113,6 @@ fun SettingsScreen(
     onOpenBackupAndExport: () -> Unit,
     onOpenSecurity: () -> Unit,
     onOpenPermissions: () -> Unit = {},
-    onOpenAiDiagnostics: () -> Unit = {},
     onOpenAbout: () -> Unit,
     onToggleDemoMode: () -> Unit,
     onToggleHideBalanceDefault: (Boolean) -> Unit,
@@ -186,15 +184,6 @@ fun SettingsScreen(
                     icon = Icons.Filled.AdminPanelSettings,
                     testTag = "settings_permissions_row",
                     onClick = onOpenPermissions
-                )
-            }
-            item {
-                SettingsRow(
-                    title = "Diagnostik Koneksi AI",
-                    subtitle = "Uji token App Check, reCAPTCHA, dan koneksi Firebase AI",
-                    icon = Icons.Filled.NetworkCheck,
-                    testTag = "settings_ai_diagnostics_row",
-                    onClick = onOpenAiDiagnostics
                 )
             }
             item {

@@ -1,114 +1,41 @@
 package com.example.core.security
 
+import android.app.Application
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.Resources
-import android.os.Build
 import android.util.Log
 import com.example.BuildConfig
 import com.example.R
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
 
-private const val TAG = "AppCheckInit"
+private const val TAG = "RdAiInternal"
+private const val EXPECTED_PROJECT_ID = "gen-lang-client-0567044374"
 
-// App Check contract keys required by the Firebase SDK and runtime harness.
+// App Check contract keys required by the Firebase SDK and debug harness.
 private const val DEBUG_TOKEN_EXTRA = "FIREBASE_APPCHECK_DEBUG_TOKEN"
 private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store."
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
 
-enum class AppCheckInitStatus {
-    NOT_INITIALIZED,
-    SUCCESS,
-    FAILED
-}
-
-data class RecordedAiFailure(
-    val stage: String,
-    val exceptionClass: String,
-    val errorCode: String,
-    val sanitizedMessage: String,
-    val timestampMillis: Long
-)
-
-data class AppCheckInitSnapshot(
-    val status: AppCheckInitStatus = AppCheckInitStatus.NOT_INITIALIZED,
-    val buildType: String = BuildConfig.BUILD_TYPE,
-    val applicationId: String = BuildConfig.APPLICATION_ID,
-    val versionName: String = BuildConfig.VERSION_NAME,
-    val activeProvider: String = "Belum terpasang",
-    val siteKeyStatus: String = "Belum diperiksa",
-    val firebaseAppName: String = "-",
-    val firebaseProjectId: String = "-",
-    val firebaseApplicationId: String = "-",
-    val firebaseGcmSenderId: String = "-",
-    val sharedFirebaseInstance: Boolean = false,
-    val initExceptionClass: String? = null,
-    val initErrorCode: String? = null,
-    val initSanitizedMessage: String? = null,
-    val initializedAtMillis: Long = 0L,
-    val lastRuntimeFailure: RecordedAiFailure? = null
-)
+private val appCheckProviderInstalled = AtomicBoolean(false)
 
 /**
- * In-memory, sanitized diagnostic state for Firebase App Check and Firebase AI Logic.
- * Never stores API keys, App Check tokens, reCAPTCHA tokens, or debug secrets.
+ * Developer-only sanitized logger for Android Logcat.
+ * Never logs API keys, App Check tokens, reCAPTCHA tokens, debug secrets, prompts, or financial data.
  */
-object AppCheckDiagnosticsStore {
-    private val _state = MutableStateFlow(AppCheckInitSnapshot())
-    val state: StateFlow<AppCheckInitSnapshot> = _state.asStateFlow()
-
-    fun recordInit(snapshot: AppCheckInitSnapshot) {
-        _state.value = snapshot
-    }
-
-    fun recordRuntimeFailure(stage: String, throwable: Throwable) {
-        val failure = RecordedAiFailure(
-            stage = stage,
-            exceptionClass = throwable.javaClass.name,
-            errorCode = RdAiDiagnosticSanitizer.extractErrorCode(throwable),
-            sanitizedMessage = RdAiDiagnosticSanitizer.sanitize(describeThrowable(throwable)),
-            timestampMillis = System.currentTimeMillis()
-        )
-        _state.update { it.copy(lastRuntimeFailure = failure) }
-    }
-
-    fun clearRuntimeFailure() {
-        _state.update { it.copy(lastRuntimeFailure = null) }
-    }
-
-    fun describeThrowable(t: Throwable): String {
-        val primary = t.message?.trim().orEmpty()
-        val cause = t.cause
-        val causeMsg = cause?.message?.trim().orEmpty()
-        return buildString {
-            if (primary.isNotEmpty()) append(primary) else append(t.javaClass.simpleName)
-            if (cause != null && causeMsg.isNotEmpty() && !primary.contains(causeMsg)) {
-                append(" | cause: ${cause.javaClass.simpleName}: $causeMsg")
-            }
-        }
-    }
-}
-
-/**
- * Redacts credentials, tokens, and API keys before surfacing diagnostics to UI or clipboard.
- */
-object RdAiDiagnosticSanitizer {
+object RdInternalAiLogger {
     private val API_KEY_REGEX = Regex("AIza[0-9A-Za-z_\\-]{20,}")
     private val JWT_REGEX = Regex("eyJ[0-9A-Za-z_\\-]+\\.[0-9A-Za-z_\\-]+\\.[0-9A-Za-z_\\-]+")
     private val BEARER_REGEX = Regex("(?i)bearer\\s+[0-9A-Za-z_\\-\\.=]+")
     private val LONG_OPAQUE_TOKEN_REGEX = Regex("[0-9A-Za-z_\\-]{60,}")
     private val HTTP_CODE_REGEX = Regex("\\b(400|401|403|404|408|413|429|500|502|503|504)\\b")
 
-    private val KNOWN_STATUS_CODES = listOf(
+    private val KNOWN_CATEGORIES = listOf(
         "PERMISSION_DENIED",
         "UNAUTHENTICATED",
         "INVALID_ARGUMENT",
@@ -119,27 +46,16 @@ object RdAiDiagnosticSanitizer {
         "INVALID_SITEKEY",
         "INVALID_KEYTYPE",
         "INVALID_PACKAGE_NAME",
-        "INVALID_ACTION",
-        "INVALID_REQUEST",
         "NETWORK_ERROR",
-        "INTERNAL_ERROR",
-        "APP_CHECK_ERROR",
         "API_KEY_INVALID",
         "API_KEY_ANDROID_APP_BLOCKED",
         "API_KEY_SERVICE_BLOCKED"
     )
 
-    fun maskSiteKey(siteKey: String): String {
-        val trimmed = siteKey.trim()
-        if (trimmed.isEmpty()) return "Kosong"
-        if (trimmed.length <= 8) return "Terpasang (${trimmed.length} karakter)"
-        return "${trimmed.take(4)}…${trimmed.takeLast(3)} (${trimmed.length} karakter)"
-    }
-
-    fun sanitize(raw: String?, maxLen: Int = 420): String {
-        if (raw.isNullOrBlank()) return "(tidak ada detail pesan)"
+    fun sanitize(raw: String?, maxLen: Int = 240): String {
+        if (raw.isNullOrBlank()) return "(no details)"
         val redacted = raw
-            .replace(API_KEY_REGEX, "[REDACTED_API_KEY]")
+            .replace(API_KEY_REGEX, "[REDACTED_KEY]")
             .replace(JWT_REGEX, "[REDACTED_JWT]")
             .replace(BEARER_REGEX, "Bearer [REDACTED]")
             .replace(LONG_OPAQUE_TOKEN_REGEX, "[REDACTED_TOKEN]")
@@ -148,13 +64,14 @@ object RdAiDiagnosticSanitizer {
         return if (redacted.length > maxLen) redacted.take(maxLen) + "…" else redacted
     }
 
-    fun extractErrorCode(t: Throwable): String {
-        // Attempt RecaptchaException.errorCode without hard-failing if class isn't present in unit tests.
+    fun extractErrorCategory(t: Throwable): String {
         val recaptchaCode = runCatching {
             var cur: Throwable? = t
             while (cur != null) {
                 if (cur.javaClass.name == "com.google.android.recaptcha.RecaptchaException") {
-                    val method = cur.javaClass.methods.firstOrNull { it.name == "getErrorCode" && it.parameterCount == 0 }
+                    val method = cur.javaClass.methods.firstOrNull {
+                        it.name == "getErrorCode" && it.parameterCount == 0
+                    }
                     val value = method?.invoke(cur)?.toString()
                     if (!value.isNullOrBlank()) return@runCatching value
                 }
@@ -174,53 +91,136 @@ object RdAiDiagnosticSanitizer {
             }
         }
         val upper = combined.uppercase()
-        KNOWN_STATUS_CODES.firstOrNull { upper.contains(it) }?.let { return it }
-        HTTP_CODE_REGEX.find(combined)?.value?.let { return "HTTP $it" }
+        KNOWN_CATEGORIES.firstOrNull { upper.contains(it) }?.let { return it }
+        HTTP_CODE_REGEX.find(combined)?.value?.let { return "HTTP_$it" }
         return t.javaClass.simpleName
     }
-}
 
-data class SigningFingerprints(
-    val sha1: String,
-    val sha256: String
-)
+    fun logInfo(stage: String, detail: String) {
+        if (BuildConfig.DEBUG) {
+            Log.i(TAG, "[$stage] ${sanitize(detail)}")
+        }
+    }
 
-/** Reads the public signing certificate digests of the installed APK for Firebase Console verification. */
-fun readInstalledApkFingerprints(context: Context): SigningFingerprints {
-    return try {
-        val pm = context.packageManager
-        val sigBytes: ByteArray? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-            val signingInfo = info.signingInfo
-            val sig = if (signingInfo?.hasMultipleSigners() == true) {
-                signingInfo.apkContentsSigners.firstOrNull()
-            } else {
-                signingInfo?.signingCertificateHistory?.firstOrNull()
-            }
-            sig?.toByteArray()
-        } else {
-            @Suppress("DEPRECATION")
-            val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
-            @Suppress("DEPRECATION")
-            info.signatures?.firstOrNull()?.toByteArray()
+    fun logFailure(stage: String, throwable: Throwable, elapsedMs: Long? = null) {
+        val category = extractErrorCategory(throwable)
+        val timing = elapsedMs?.let { " elapsed=${it}ms" }.orEmpty()
+        Log.e(
+            TAG,
+            "[$stage] exception=${throwable.javaClass.simpleName} category=$category$timing"
+        )
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "[$stage] detail=${sanitize(throwable.message)}")
         }
-        if (sigBytes == null || sigBytes.isEmpty()) {
-            SigningFingerprints("Tidak tersedia", "Tidak tersedia")
-        } else {
-            SigningFingerprints(
-                sha1 = digestHex(sigBytes, "SHA-1"),
-                sha256 = digestHex(sigBytes, "SHA-256")
-            )
-        }
-    } catch (e: Exception) {
-        val msg = "Gagal membaca (${e.javaClass.simpleName})"
-        SigningFingerprints(msg, msg)
     }
 }
 
-private fun digestHex(bytes: ByteArray, algorithm: String): String {
-    val digest = MessageDigest.getInstance(algorithm).digest(bytes)
-    return digest.joinToString(":") { "%02X".format(it) }
+/**
+ * Safely reads a string resource generated by the Google Services Gradle plugin without
+ * hardcoding any credential or failing if a resource is unexpectedly absent.
+ */
+private fun readOptionalStringResource(context: Context, resId: Int): String? {
+    return try {
+        context.getString(resId).trim().takeIf { it.isNotEmpty() }
+    } catch (_: Resources.NotFoundException) {
+        null
+    }
+}
+
+/**
+ * Builds FirebaseOptions strictly from verified compile-time resources generated from
+ * app/google-services.json when default FirebaseOptions.fromResource() returns null.
+ */
+internal fun buildFirebaseOptionsFromGeneratedResources(context: Context): FirebaseOptions? {
+    val appId = readOptionalStringResource(context, R.string.google_app_id) ?: return null
+    val apiKey = readOptionalStringResource(context, R.string.google_api_key) ?: return null
+    val projectId = readOptionalStringResource(context, R.string.project_id)
+    val gcmSenderId = readOptionalStringResource(context, R.string.gcm_defaultSenderId)
+    val storageBucket = readOptionalStringResource(context, R.string.google_storage_bucket)
+
+    val builder = FirebaseOptions.Builder()
+        .setApplicationId(appId)
+        .setApiKey(apiKey)
+    if (!projectId.isNullOrBlank()) builder.setProjectId(projectId)
+    if (!gcmSenderId.isNullOrBlank()) builder.setGcmSenderId(gcmSenderId)
+    if (!storageBucket.isNullOrBlank()) builder.setStorageBucket(storageBucket)
+    return builder.build()
+}
+
+/**
+ * Idempotent default FirebaseApp initialization safe to call from Application.onCreate(),
+ * MainActivity.onCreate(), and AI service preflight without throwing or duplicating instances.
+ */
+fun ensureFirebaseInitialized(context: Context): FirebaseApp? {
+    val appContext = context.applicationContext ?: context
+    return try {
+        val existing = FirebaseApp.getApps(appContext)
+            .firstOrNull { it.name == FirebaseApp.DEFAULT_APP_NAME }
+        if (existing != null) {
+            return existing
+        }
+
+        val startedAt = System.currentTimeMillis()
+        val initialized = FirebaseApp.initializeApp(appContext) ?: run {
+            val fallbackOptions = buildFirebaseOptionsFromGeneratedResources(appContext)
+            if (fallbackOptions == null) {
+                Log.e(
+                    TAG,
+                    "[FIREBASE_INIT] failed: default resources unavailable (google_app_id/google_api_key missing)"
+                )
+                return null
+            }
+            Log.w(TAG, "[FIREBASE_INIT] initializing default FirebaseApp from generated R.string resources")
+            FirebaseApp.initializeApp(appContext, fallbackOptions)
+        }
+
+        val elapsed = System.currentTimeMillis() - startedAt
+        val actualProjectId = initialized.options.projectId.orEmpty()
+        if (actualProjectId.isNotBlank() && actualProjectId != EXPECTED_PROJECT_ID) {
+            Log.w(TAG, "[FIREBASE_INIT] projectId mismatch detected elapsed=${elapsed}ms")
+        } else {
+            Log.i(TAG, "[FIREBASE_INIT] ready elapsed=${elapsed}ms")
+        }
+        initialized
+    } catch (e: Exception) {
+        RdInternalAiLogger.logFailure("FIREBASE_INIT", e)
+        null
+    }
+}
+
+private fun installProductionRecaptchaProvider(app: FirebaseApp, appContext: Context) {
+    if (appCheckProviderInstalled.get()) return
+    val siteKey = readOptionalStringResource(appContext, R.string.recaptcha_site_key)
+    if (siteKey.isNullOrBlank()) {
+        Log.e(TAG, "[APP_CHECK_INIT] failed: recaptcha_site_key missing or blank")
+        return
+    }
+    if (appCheckProviderInstalled.compareAndSet(false, true)) {
+        try {
+            FirebaseAppCheck.getInstance(app).installAppCheckProviderFactory(
+                RecaptchaAppCheckProviderFactory.getInstance(siteKey)
+            )
+            Log.i(TAG, "[APP_CHECK_INIT] production provider installed")
+        } catch (e: Exception) {
+            appCheckProviderInstalled.set(false)
+            RdInternalAiLogger.logFailure("APP_CHECK_INIT", e)
+        }
+    }
+}
+
+/**
+ * Called from RdFinanceApplication.onCreate():
+ * 1. Ensures default FirebaseApp is initialized idempotently at application startup.
+ * 2. In release builds, installs RecaptchaAppCheckProviderFactory immediately after FirebaseApp
+ *    verification. Debug builds defer provider installation to MainActivity.onCreate(this, intent)
+ *    so any harness debug token in the launch Intent is persisted synchronously first.
+ */
+fun initializeReleaseFirebaseAndAppCheck(application: Application) {
+    val appContext = application.applicationContext ?: application
+    val app = ensureFirebaseInitialized(appContext) ?: return
+    if (!BuildConfig.DEBUG) {
+        installProductionRecaptchaProvider(app, appContext)
+    }
 }
 
 /**
@@ -228,30 +228,15 @@ private fun digestHex(bytes: ByteArray, algorithm: String): String {
  * MUST be called from MainActivity.onCreate(savedInstanceState) with the launch intent.
  */
 fun configureAppCheck(context: Context, intent: Intent?) {
-    var appName = "-"
-    var projectId = "-"
-    var appId = "-"
-    var gcmSenderId = "-"
-    var providerName = "Belum terpasang"
-    var siteKeyStatus = "Tidak digunakan (debug)"
-    var sharedInstance = false
+    val appContext = context.applicationContext ?: context
+    val app = ensureFirebaseInitialized(appContext) ?: return
 
     try {
-        val app = if (FirebaseApp.getApps(context).isEmpty()) {
-            FirebaseApp.initializeApp(context) ?: FirebaseApp.getInstance()
-        } else {
-            FirebaseApp.getInstance()
-        }
-        appName = app.name
-        projectId = app.options.projectId.orEmpty().ifBlank { "(kosong)" }
-        appId = app.options.applicationId.ifBlank { "(kosong)" }
-        gcmSenderId = app.options.gcmSenderId.orEmpty().ifBlank { "(kosong)" }
-
         if (BuildConfig.DEBUG) {
             val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
             if (!debugToken.isNullOrEmpty()) {
                 val persistenceKey = app.persistenceKey
-                val prefs = context.getSharedPreferences(
+                val prefs = appContext.getSharedPreferences(
                     "$DEBUG_STORE_PREFIX$persistenceKey",
                     Context.MODE_PRIVATE
                 )
@@ -259,88 +244,26 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 prefs.edit()
                     .putString(DEBUG_SECRET_KEY, debugToken)
                     .commit()
-                Log.d(TAG, "App Check debug secret configured successfully.")
+                Log.d(TAG, "[APP_CHECK_INIT] debug secret persisted")
             } else {
-                Log.w(TAG, "No debug token found in Intent extra.")
+                Log.w(TAG, "[APP_CHECK_INIT] no debug token in launch intent")
             }
 
-            FirebaseAppCheck.getInstance(app).installAppCheckProviderFactory(
-                DebugAppCheckProviderFactory.getInstance()
-            )
-            providerName = "DebugAppCheckProviderFactory"
-            Log.d(TAG, "DebugAppCheckProviderFactory installed.")
-        } else {
-            val siteKey = try {
-                context.getString(R.string.recaptcha_site_key).trim()
-            } catch (_: Resources.NotFoundException) {
-                ""
-            }
-            if (siteKey.isNotBlank()) {
-                siteKeyStatus = RdAiDiagnosticSanitizer.maskSiteKey(siteKey)
-                FirebaseAppCheck.getInstance(app).installAppCheckProviderFactory(
-                    RecaptchaAppCheckProviderFactory.getInstance(siteKey)
-                )
-                providerName = "RecaptchaAppCheckProviderFactory"
-                Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
-            } else {
-                siteKeyStatus = "Kosong / resource tidak ditemukan"
-                Log.e(TAG, "recaptcha_site_key resource is missing or blank.")
-                AppCheckDiagnosticsStore.recordInit(
-                    AppCheckInitSnapshot(
-                        status = AppCheckInitStatus.FAILED,
-                        activeProvider = "Tidak terpasang",
-                        siteKeyStatus = siteKeyStatus,
-                        firebaseAppName = appName,
-                        firebaseProjectId = projectId,
-                        firebaseApplicationId = appId,
-                        firebaseGcmSenderId = gcmSenderId,
-                        sharedFirebaseInstance = false,
-                        initExceptionClass = "Resources.NotFoundException",
-                        initErrorCode = "MISSING_SITE_KEY",
-                        initSanitizedMessage = "Resource string recaptcha_site_key kosong atau tidak ditemukan di build release.",
-                        initializedAtMillis = System.currentTimeMillis()
+            if (appCheckProviderInstalled.compareAndSet(false, true)) {
+                try {
+                    FirebaseAppCheck.getInstance(app).installAppCheckProviderFactory(
+                        DebugAppCheckProviderFactory.getInstance()
                     )
-                )
-                return
+                    Log.d(TAG, "[APP_CHECK_INIT] debug provider installed")
+                } catch (e: Exception) {
+                    appCheckProviderInstalled.set(false)
+                    throw e
+                }
             }
+        } else {
+            installProductionRecaptchaProvider(app, appContext)
         }
-
-        // Confirm FirebaseAppCheck and default FirebaseApp point to the same instance without eagerly initializing Firebase.ai on startup.
-        sharedInstance = runCatching {
-            val defaultApp = FirebaseApp.getInstance()
-            defaultApp.name == app.name && defaultApp.options.applicationId == app.options.applicationId
-        }.getOrDefault(false)
-
-        AppCheckDiagnosticsStore.recordInit(
-            AppCheckInitSnapshot(
-                status = AppCheckInitStatus.SUCCESS,
-                activeProvider = providerName,
-                siteKeyStatus = siteKeyStatus,
-                firebaseAppName = appName,
-                firebaseProjectId = projectId,
-                firebaseApplicationId = appId,
-                firebaseGcmSenderId = gcmSenderId,
-                sharedFirebaseInstance = sharedInstance,
-                initializedAtMillis = System.currentTimeMillis()
-            )
-        )
     } catch (e: Exception) {
-        Log.e(TAG, "Failed to initialize Firebase App Check", e)
-        AppCheckDiagnosticsStore.recordInit(
-            AppCheckInitSnapshot(
-                status = AppCheckInitStatus.FAILED,
-                activeProvider = providerName,
-                siteKeyStatus = siteKeyStatus,
-                firebaseAppName = appName,
-                firebaseProjectId = projectId,
-                firebaseApplicationId = appId,
-                firebaseGcmSenderId = gcmSenderId,
-                sharedFirebaseInstance = sharedInstance,
-                initExceptionClass = e.javaClass.name,
-                initErrorCode = RdAiDiagnosticSanitizer.extractErrorCode(e),
-                initSanitizedMessage = RdAiDiagnosticSanitizer.sanitize(AppCheckDiagnosticsStore.describeThrowable(e)),
-                initializedAtMillis = System.currentTimeMillis()
-            )
-        )
+        RdInternalAiLogger.logFailure("APP_CHECK_INIT", e)
     }
 }
