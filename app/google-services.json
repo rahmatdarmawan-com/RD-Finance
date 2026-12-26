@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "865284741982",
+    "project_id": "gen-lang-client-0567044374",
+    "storage_bucket": "gen-lang-client-0567044374.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:865284741982:android:366208f7fdb5073e3e4dcf",
+        "android_client_info": {
+          "package_name": "com.aistudio.rdfinance.krmdvp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA0HmbxlPGH75bZRxf50TnYHetFfTZHsjE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
